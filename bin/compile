@@ -118,6 +118,23 @@ if [ "${HERMES_LIVE_VOICE:-}" = "1" ] && [ -d /app/.hermes-live-voice ]; then
         sleep 1
       done
     ) &
+    # One-shot boot probe: dump the gateway /ready report (it names the exact
+    # failing section: gateway / hermes / realtime / tasks) and check the local
+    # Hermes API server, into the container log drain.
+    (
+      sleep 20
+      for _i in 1 2 3 4; do
+        _r="$(curl -s -m 3 -H "Authorization: Bearer ${API_SERVER_KEY}" \
+          "http://127.0.0.1:${HERMES_LIVE_PORT:-8788}/ready" 2>/dev/null || true)"
+        [ -n "$_r" ] && echo "live-voice /ready: $_r" >&2
+        _a="$(curl -s -m 3 -o /dev/null -w '%{http_code}' \
+          -H "Authorization: Bearer ${API_SERVER_KEY}" \
+          "http://127.0.0.1:${API_SERVER_PORT:-8642}/v1/models" 2>/dev/null || echo curl_fail)"
+        echo "live-voice api_server /v1/models: HTTP ${_a}" >&2
+        echo "$_r" | grep -q '"ok": *true' && break
+        sleep 10
+      done
+    ) &
   fi
 fi
 EOF
