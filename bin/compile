@@ -12,6 +12,7 @@ source "$BP_DIR/lib/common.sh"
 source "$BP_DIR/lib/apt.sh"
 source "$BP_DIR/lib/python.sh"
 source "$BP_DIR/lib/web.sh"
+source "$BP_DIR/lib/config.sh"
 
 if [ -n "$(bp_env BUILDPACK_DEBUG "")" ]; then
   set -x
@@ -41,6 +42,15 @@ export API_SERVER_PORT="${API_SERVER_PORT:-${PORT:-8642}}"
 # `hermes dashboard` skips its runtime web build (which would fail on the
 # read-only image layer, EXDEV) and serves this dist after checking index.html.
 export HERMES_WEB_DIST="/app/hermes-src/hermes_cli/web_dist"
+# Write full secret config only at container startup.
+if [ -n "${HERMES_CONFIG_YAML:-}" ]; then
+  _config_old_umask="$(umask)"
+  umask 077
+  mkdir -p "$HERMES_HOME"
+  printf '%s\n' "$HERMES_CONFIG_YAML" > "$HERMES_HOME/config.yaml"
+  chmod 600 "$HERMES_HOME/config.yaml"
+  umask "$_config_old_umask"
+fi
 # Bridge credential app env vars into $HERMES_HOME/.env (0600) at boot: the
 # gateway/dashboard resolve provider credentials through the profile secret
 # scope (<home>/.env), and under multiplexing a scope miss never falls back to

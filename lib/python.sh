@@ -151,9 +151,6 @@ bp_write_hermes_config() {
   voice_auto_tts="$(bp_env HERMES_VOICE_AUTO_TTS "")"
   voice_auto_tts_mode="$(bp_env HERMES_VOICE_AUTO_TTS_MODE "")"
   local source_config="${build_dir}/hermes-config.yaml"
-  if [ ! -f "$source_config" ]; then
-    source_config="$BP_DIR/conf/config.yaml"
-  fi
   local has_env_config=0
   if [ -n "${stt_provider}${stt_language}${stt_model}${tts_provider}${tts_voice}${voice_auto_tts}${voice_auto_tts_mode}" ]; then
     has_env_config=1
