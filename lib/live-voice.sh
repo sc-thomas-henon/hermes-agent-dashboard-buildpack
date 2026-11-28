@@ -75,6 +75,24 @@ bp_install_live_voice() {
   find "${build_dir}/.hermes/plugins/hermes-live" -type d -name '__pycache__' -prune -exec rm -rf '{}' +
   find "${build_dir}/.hermes/plugins/hermes-live" -type f -name '*.pyc' -delete
 
+  # Remote-Hermes patch (only when HERMES_BASE_URL targets another Hermes):
+  # the bundled voice bar always resumes the dashboard's selected chat
+  # (`{mode:"resume", sessionId}`), but a remote Hermes does not have that
+  # session row, so every voice connect fails with 404 session_not_found
+  # ("Hermes Agent is not ready for background tasks"). Switch the voice bar
+  # to `mode:"new"`: each voice session creates its own session on the remote
+  # Hermes; talking, background tasks and spoken results all work — only the
+  # open-chat transcript resume is lost (impossible across two Hermes).
+  if [ -n "$(bp_env HERMES_BASE_URL "")" ]; then
+    local ui_js="${build_dir}/.hermes/plugins/hermes-live/dashboard/dist/index.js"
+    if grep -q 'mode: "resume", sessionId: target.sessionId' "$ui_js" 2>/dev/null; then
+      status "Remote Hermes: voice bar uses mode:new (cross-app session resume is impossible)"
+      sed -i 's/{ mode: "resume", sessionId: target.sessionId }/{ mode: "new", title: "Live Voice" }/' "$ui_js"
+    else
+      warn "live-voice: expected resume-mode conversation not found in dashboard plugin; not patching"
+    fi
+  fi
+
   status "Installing plugin Python dependencies (fastapi, httpx, websockets)"
   bp_ensure_uv
   "$UV_BIN" pip install --python "${VENV_DIR}/bin/python" \
