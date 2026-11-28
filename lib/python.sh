@@ -150,11 +150,26 @@ bp_write_hermes_config() {
   tts_voice="$(bp_env HERMES_TTS_VOICE "")"
   voice_auto_tts="$(bp_env HERMES_VOICE_AUTO_TTS "")"
   voice_auto_tts_mode="$(bp_env HERMES_VOICE_AUTO_TTS_MODE "")"
-  if [ -z "${stt_provider}${stt_language}${stt_model}${tts_provider}${tts_voice}${voice_auto_tts}${voice_auto_tts_mode}" ]; then
+  local source_config="${build_dir}/hermes-config.yaml"
+  local has_env_config=0
+  if [ -n "${stt_provider}${stt_language}${stt_model}${tts_provider}${tts_voice}${voice_auto_tts}${voice_auto_tts_mode}" ]; then
+    has_env_config=1
+  fi
+  if [ ! -f "$source_config" ] && [ "$has_env_config" -eq 0 ]; then
     return 0
   fi
-  status "Writing .hermes/config.yaml from HERMES_STT_*/HERMES_TTS_*/HERMES_VOICE_* env vars"
+  status "Writing persistent .hermes/config.yaml"
   mkdir -p "${build_dir}/.hermes"
+  if [ -f "$source_config" ]; then
+    cp "$source_config" "${build_dir}/.hermes/config.yaml"
+  else
+    : > "${build_dir}/.hermes/config.yaml"
+  fi
+  if [ "$has_env_config" -eq 0 ]; then
+    return 0
+  fi
+
+  local generated_config="${build_dir}/.hermes/config.yaml.generated"
   {
     if [ -n "$stt_provider" ] || [ -n "$stt_language" ] || [ -n "$stt_model" ]; then
       echo "stt:"
@@ -176,7 +191,35 @@ bp_write_hermes_config() {
       if [ -n "$voice_auto_tts" ]; then printf '  auto_tts: %s\n' "$voice_auto_tts"; fi
       if [ -n "$voice_auto_tts_mode" ]; then printf '  auto_tts_mode: %s\n' "$voice_auto_tts_mode"; fi
     fi
-  } > "${build_dir}/.hermes/config.yaml"
+  } > "$generated_config"
+  if [ -n "${HERMES_CONFIG_YAML:-}" ]; then
+    rm -f "$generated_config" "${build_dir}/.hermes/config.yaml"
+    return 0
+  fi
+  # Merge the build-time overlay into the source mapping so duplicate top-level
+  # sections (for example `tts`) remain a single valid YAML document.
+  "$VENV_DIR/bin/python" - "$source_config" "$generated_config" "${build_dir}/.hermes/config.yaml" <<'PY'
+import sys
+from pathlib import Path
+from ruamel.yaml import YAML
+
+yaml = YAML(typ="safe")
+source_path, generated_path, output_path = map(Path, sys.argv[1:])
+source = yaml.load(source_path.read_text()) or {}
+generated = yaml.load(generated_path.read_text()) or {}
+
+def merge(base, overlay):
+    if not isinstance(base, dict) or not isinstance(overlay, dict):
+        return overlay
+    result = dict(base)
+    for key, value in overlay.items():
+        result[key] = merge(result[key], value) if key in result else value
+    return result
+
+with output_path.open("w") as output:
+    yaml.dump(merge(source, generated), output)
+PY
+  rm -f "$generated_config"
 }
 
 # bp_install_app_requirements BUILD_DIR — installs the app's requirements.txt

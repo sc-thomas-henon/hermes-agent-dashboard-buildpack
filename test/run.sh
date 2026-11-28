@@ -6,8 +6,43 @@ BP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/cache" "$TMP/env"
+# Exercise secret config materialization and confirm it overrides build-time config generation.
+source "$BP_DIR/lib/common.sh"
+source "$BP_DIR/lib/python.sh"
+source "$BP_DIR/lib/config.sh"
+CACHE_DIR="$TMP/cache"
+ENV_DIR="$TMP/env"
+secret_home="$TMP/secret-home"
+secret_config=$'model:\n  default: secret-model\n  provider: openai-api\n'
+HERMES_HOME="$secret_home" HERMES_CONFIG_YAML="$secret_config" bp_write_runtime_config >/dev/null
+test "$(stat -c '%a' "$secret_home/config.yaml")" = 600
+printf '%s\n' "$secret_config" > "$TMP/expected-config.yaml"
+cmp -s "$TMP/expected-config.yaml" "$secret_home/config.yaml"
+saved_secret_config="$secret_config"
+unset secret_config
+BUILD_DIR="$TMP/custom-build"
+mkdir -p "$BUILD_DIR"
+cp "$BP_DIR/test/fixture-app/hermes-config.yaml.example" "$BUILD_DIR/hermes-config.yaml"
+bp_write_hermes_config "$BUILD_DIR"
+grep -q '^platforms:$' "$BUILD_DIR/.hermes/config.yaml"
+if grep -q 'hermes-live' "$BUILD_DIR/.hermes/config.yaml"; then
+  echo "FAIL: app config override was not used"
+  exit 1
+fi
+if [ -n "${VENV_DIR:-}" ] && [ -x "$VENV_DIR/bin/python" ]; then
+  BUILD_DIR="$TMP/overlay-build"
+  mkdir -p "$BUILD_DIR"
+  printf 'openai' > "$ENV_DIR/HERMES_STT_PROVIDER"
+  printf 'French' > "$ENV_DIR/HERMES_STT_LANGUAGE"
+  HERMES_CONFIG_YAML="$saved_secret_config" bp_write_hermes_config "$BUILD_DIR"
+  test ! -e "$BUILD_DIR/.hermes/config.yaml"
+  test ! -e "$BUILD_DIR/.hermes/config.yaml.generated"
+  unset HERMES_CONFIG_YAML
+  cp "$BP_DIR/test/fixture-app/hermes-config.yaml.example" "$BUILD_DIR/hermes-config.yaml"
+  bp_write_hermes_config "$BUILD_DIR"
+  "$VENV_DIR/bin/python" -c 'import sys; from ruamel.yaml import YAML; d=YAML(typ="safe").load(open(sys.argv[1])); assert d["stt"]["provider"] == "openai" and d["stt"]["language"] == "French"' "$BUILD_DIR/.hermes/config.yaml"
+fi
 
-echo "== bash -n on all scripts =="
 for f in "$BP_DIR"/bin/detect "$BP_DIR"/bin/compile "$BP_DIR"/bin/release \
          "$BP_DIR"/lib/*.sh "$BP_DIR"/conf/*.sh "$BP_DIR"/test/run.sh; do
   bash -n "$f"

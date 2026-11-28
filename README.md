@@ -66,11 +66,13 @@ The buildpack applies when the application root contains:
    builtins to `/usr/share/nodejs`; Node >= 25 also links `libatomic.so.1`,
    provided by `libatomic1` in `.apt`), since the assets are not in the git
    checkout. Node deps are cached via the pnpm store in the build cache.
-5. Writes `.profile.d/hermes.sh` which exports:
+6. Writes `.profile.d/hermes.sh` which exports:
    - `PATH` with `/app/.venv/bin` first,
    - `HERMES_HOME` (default `/app/.hermes`),
-   - `API_SERVER_HOST=0.0.0.0` and `API_SERVER_PORT=$PORT` so the gateway's
-     API server listens on the port Scalingo expects.
+   - `API_SERVER_HOST=0.0.0.0` and `API_SERVER_PORT=$PORT` so the gateway API listens on Scalingo's port.
+
+`HERMES_CONFIG_YAML` is written at runtime, not baked into the image. Set the full YAML as an app secret variable; startup writes it to `$HERMES_HOME/config.yaml` with mode 0600. This takes precedence over build-time config generated from individual `HERMES_STT_*`, `HERMES_TTS_*`, and `HERMES_VOICE_*` vars. Keep API keys in separate secret vars.
+
 
 `bin/release` declares the default process type:
 
@@ -105,13 +107,12 @@ Provide your own `Procfile` in the app to override it.
 | `APT_FILE_MANIFEST` | `<app>/Aptfile` | Extra apt packages file |
 | `BUILDPACK_DEBUG` | unset | Set to any value for `set -x` in compile |
 | `HERMES_UV_EXTRAS` | unset | uv extras from upstream's `uv.lock` at compile time (e.g. `messaging edge-tts` for bots + voice) |
-| `HERMES_STT_PROVIDER` / `HERMES_STT_LANGUAGE` | unset | Baked into `/app/.hermes/config.yaml` as `stt.provider` / `stt.language` |
-| `HERMES_TTS_PROVIDER` / `HERMES_TTS_VOICE` | unset | Baked as `tts.provider` / `tts.edge.voice` |
-| `HERMES_VOICE_AUTO_TTS` / `HERMES_VOICE_AUTO_TTS_MODE` | unset | Baked as `voice.auto_tts` / `voice.auto_tts_mode` |
+| `HERMES_STT_PROVIDER` / `HERMES_STT_LANGUAGE` | unset | Build-time `stt.provider` / `stt.language` settings |
+| `HERMES_TTS_PROVIDER` / `HERMES_TTS_VOICE` | unset | Build-time `tts.provider` / `tts.edge.voice` settings |
+| `HERMES_VOICE_AUTO_TTS` / `HERMES_VOICE_AUTO_TTS_MODE` | unset | Build-time `voice.auto_tts` / `voice.auto_tts_mode` settings |
+| `HERMES_CONFIG_YAML` | unset | Full secret YAML, written at startup to `$HERMES_HOME/config.yaml` with mode 0600; overrides generated config |
 
-These `HERMES_*` vars are compile-time only (baked `config.yaml`, ephemeral fs);
-credentials (`*_API_KEY`, `*_BOT_TOKEN`, `VOICE_TOOLS_OPENAI_KEY`) stay env-only
-and are bridged into `$HERMES_HOME/.env` (0600) at container boot.
+The buildpack writes `HERMES_CONFIG_YAML` only at container startup to `$HERMES_HOME/config.yaml`, with mode 0600; it is not baked into the image. Set the full Hermes configuration as an app secret variable. The individual `HERMES_STT_*`, `HERMES_TTS_*`, and `HERMES_VOICE_*` vars continue to generate optional config during the build. Provider API keys are kept separately in secret app vars and bridged into `$HERMES_HOME/.env` (0600).
 
 Note: the Hermes source checkout (~330 MB) is shipped inside the app
 (`/app/hermes-src`) because upstream does not publish installable wheels.

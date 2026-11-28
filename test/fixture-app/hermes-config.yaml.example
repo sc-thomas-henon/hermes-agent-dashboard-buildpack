@@ -1,4 +1,5 @@
-# Example $HERMES_HOME/config.yaml (i.e. .hermes/config.yaml in the app repo).
+# Example full config source: keep this file in the app root as hermes-config.yaml.
+# The buildpack installs it as $HERMES_HOME/config.yaml inside the deployed image.
 # Enables the OpenAI-compatible API server of `hermes gateway run`.
 # The buildpack sets API_SERVER_HOST=0.0.0.0 and API_SERVER_PORT=$PORT.
 platforms:
