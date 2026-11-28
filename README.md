@@ -71,7 +71,8 @@ The buildpack applies when the application root contains:
    - `HERMES_HOME` (default `/app/.hermes`),
    - `API_SERVER_HOST=0.0.0.0` and `API_SERVER_PORT=$PORT` so the gateway API listens on Scalingo's port.
 
-`HERMES_CONFIG_YAML` is written at runtime, not baked into the image. Set the full YAML as an app secret variable; startup writes it to `$HERMES_HOME/config.yaml` with mode 0600. This takes precedence over build-time config generated from the individual `HERMES_STT_*`, `HERMES_TTS_*`, and `HERMES_VOICE_*` vars. Keep API keys in separate secret vars.
+`HERMES_CONFIG_YAML` is written at runtime, not baked into the image. Set the full YAML as an app secret variable; startup writes it to `$HERMES_HOME/config.yaml` with mode 0600. This takes precedence over build-time config generated from individual `HERMES_STT_*`, `HERMES_TTS_*`, and `HERMES_VOICE_*` vars. Keep API keys in separate secret vars.
+
 
 `bin/release` declares the default process type:
 

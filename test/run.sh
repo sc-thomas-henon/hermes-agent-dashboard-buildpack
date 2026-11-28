@@ -6,7 +6,7 @@ BP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/cache" "$TMP/env"
-# Exercise runtime secret materialization, app config override and French STT overlay.
+# Exercise secret config materialization and confirm it overrides build-time config generation.
 source "$BP_DIR/lib/common.sh"
 source "$BP_DIR/lib/python.sh"
 source "$BP_DIR/lib/config.sh"
@@ -18,6 +18,7 @@ HERMES_HOME="$secret_home" HERMES_CONFIG_YAML="$secret_config" bp_write_runtime_
 test "$(stat -c '%a' "$secret_home/config.yaml")" = 600
 printf '%s\n' "$secret_config" > "$TMP/expected-config.yaml"
 cmp -s "$TMP/expected-config.yaml" "$secret_home/config.yaml"
+saved_secret_config="$secret_config"
 unset secret_config
 BUILD_DIR="$TMP/custom-build"
 mkdir -p "$BUILD_DIR"
@@ -31,9 +32,13 @@ fi
 if [ -n "${VENV_DIR:-}" ] && [ -x "$VENV_DIR/bin/python" ]; then
   BUILD_DIR="$TMP/overlay-build"
   mkdir -p "$BUILD_DIR"
-  cp "$BP_DIR/test/fixture-app/hermes-config.yaml.example" "$BUILD_DIR/hermes-config.yaml"
   printf 'openai' > "$ENV_DIR/HERMES_STT_PROVIDER"
   printf 'French' > "$ENV_DIR/HERMES_STT_LANGUAGE"
+  HERMES_CONFIG_YAML="$saved_secret_config" bp_write_hermes_config "$BUILD_DIR"
+  test ! -e "$BUILD_DIR/.hermes/config.yaml"
+  test ! -e "$BUILD_DIR/.hermes/config.yaml.generated"
+  unset HERMES_CONFIG_YAML
+  cp "$BP_DIR/test/fixture-app/hermes-config.yaml.example" "$BUILD_DIR/hermes-config.yaml"
   bp_write_hermes_config "$BUILD_DIR"
   "$VENV_DIR/bin/python" -c 'import sys; from ruamel.yaml import YAML; d=YAML(typ="safe").load(open(sys.argv[1])); assert d["stt"]["provider"] == "openai" and d["stt"]["language"] == "French"' "$BUILD_DIR/.hermes/config.yaml"
 fi

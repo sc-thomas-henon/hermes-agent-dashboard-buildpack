@@ -192,6 +192,10 @@ bp_write_hermes_config() {
       if [ -n "$voice_auto_tts_mode" ]; then printf '  auto_tts_mode: %s\n' "$voice_auto_tts_mode"; fi
     fi
   } > "$generated_config"
+  if [ -n "${HERMES_CONFIG_YAML:-}" ]; then
+    rm -f "$generated_config" "${build_dir}/.hermes/config.yaml"
+    return 0
+  fi
   # Merge the build-time overlay into the source mapping so duplicate top-level
   # sections (for example `tts`) remain a single valid YAML document.
   "$VENV_DIR/bin/python" - "$source_config" "$generated_config" "${build_dir}/.hermes/config.yaml" <<'PY'
