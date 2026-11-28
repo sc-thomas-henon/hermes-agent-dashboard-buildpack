@@ -43,6 +43,43 @@ if [ -n "${VENV_DIR:-}" ] && [ -x "$VENV_DIR/bin/python" ]; then
   "$VENV_DIR/bin/python" -c 'import sys; from ruamel.yaml import YAML; d=YAML(typ="safe").load(open(sys.argv[1])); assert d["stt"]["provider"] == "openai" and d["stt"]["language"] == "French"' "$BUILD_DIR/.hermes/config.yaml"
 fi
 
+echo "== fetch and stage profile repository =="
+PROFILE_BUILD="$TMP/profile-build"
+PROFILE_REPO="$TMP/my-hermes"
+PROFILE_ENV="$TMP/profile-env"
+mkdir -p "$PROFILE_BUILD" "$PROFILE_REPO/skills/tech-digest" "$PROFILE_REPO/.hermes-state" "$PROFILE_ENV"
+printf 'name: tech-digest\nversion: 0.1.0\n' > "$PROFILE_REPO/distribution.yaml"
+printf 'model:\n  provider: openrouter\n' > "$PROFILE_REPO/config.yaml"
+printf '# from remote profile repo\n' > "$PROFILE_REPO/SOUL.md"
+printf 'skill: digest\n' > "$PROFILE_REPO/skills/tech-digest/SKILL.md"
+printf 'hidden secret\n' > "$PROFILE_REPO/skills/tech-digest/.env"
+printf 'hidden secret\n' > "$PROFILE_REPO/.env"
+printf '{"token":"hidden"}\n' > "$PROFILE_REPO/auth.json"
+git -C "$PROFILE_REPO" init -q -b main
+git -C "$PROFILE_REPO" add -A
+git -C "$PROFILE_REPO" -c user.name=BuildpackTest -c user.email=buildpack-test@example.invalid commit -qm 'fixture profile'
+printf 'tech-digest\n' > "$PROFILE_ENV/HERMES_PROFILE_NAME"
+printf '%s\n' "$PROFILE_REPO" > "$PROFILE_ENV/HERMES_PROFILE_REPO"
+printf 'main\n' > "$PROFILE_ENV/HERMES_PROFILE_REF"
+ENV_DIR="$PROFILE_ENV"
+source "$BP_DIR/lib/profile.sh"
+bp_stage_hermes_profile "$PROFILE_BUILD"
+PROFILE_HOME="$PROFILE_BUILD/.hermes/profiles/tech-digest"
+test -f "$PROFILE_HOME/distribution.yaml"
+grep -q 'from remote profile repo' "$PROFILE_HOME/SOUL.md"
+test -f "$PROFILE_HOME/skills/tech-digest/SKILL.md"
+test ! -e "$PROFILE_HOME/.env"
+test ! -e "$PROFILE_HOME/auth.json"
+bp_write_profile_selector "$PROFILE_BUILD"
+(
+  export HERMES_PROFILE_NAME=tech-digest HERMES_PROFILE_GITHUB_TOKEN=test-only-secret
+  unset HERMES_HOME
+  source "$PROFILE_BUILD/.profile.d/000_hermes_profile.sh"
+  test "$HERMES_HOME" = /app/.hermes/profiles/tech-digest
+  test -z "${HERMES_PROFILE_GITHUB_TOKEN:-}"
+)
+
+echo "== profile runtime config and shell checks =="
 for f in "$BP_DIR"/bin/detect "$BP_DIR"/bin/compile "$BP_DIR"/bin/release \
          "$BP_DIR"/lib/*.sh "$BP_DIR"/conf/*.sh "$BP_DIR"/test/run.sh; do
   bash -n "$f"

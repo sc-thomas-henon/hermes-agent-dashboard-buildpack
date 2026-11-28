@@ -66,7 +66,11 @@ The buildpack applies when the application root contains:
    builtins to `/usr/share/nodejs`; Node >= 25 also links `libatomic.so.1`,
    provided by `libatomic1` in `.apt`), since the assets are not in the git
    checkout. Node deps are cached via the pnpm store in the build cache.
-6. Writes `.profile.d/hermes.sh` which exports:
+6. When `HERMES_PROFILE_NAME` is set, clones `HERMES_PROFILE_REPO` at
+   `HERMES_PROFILE_REF`, validates the distribution name, and stages the profile
+   into `/app/.hermes/profiles/<name>`. A profile selector makes that directory
+   the runtime `HERMES_HOME`; credentials and runtime state are not copied.
+7. Writes `.profile.d/hermes.sh` which exports:
    - `PATH` with `/app/.venv/bin` first,
    - `HERMES_HOME` (default `/app/.hermes`),
    - `API_SERVER_HOST=0.0.0.0` and `API_SERVER_PORT=$PORT` so the gateway API listens on Scalingo's port.
@@ -104,6 +108,10 @@ Provide your own `Procfile` in the app to override it.
 | Variable | Default | Description |
 | --- | --- | --- |
 | `HERMES_AGENT_VERSION` | `v0.23.4` (see `conf/versions.sh`) | Git tag of NousResearch/hermes-agent to install |
+| `HERMES_PROFILE_NAME` | unset | Profile name; when set, the buildpack fetches the named distribution and activates its profile home |
+| `HERMES_PROFILE_REPO` | unset | GitHub HTTPS URL or local Git path containing the profile distribution; required with `HERMES_PROFILE_NAME` |
+| `HERMES_PROFILE_REF` | `main` | Branch or tag to fetch from `HERMES_PROFILE_REPO` |
+| `HERMES_PROFILE_GITHUB_TOKEN` | unset | Read-only GitHub token for private profile repos; set as a secret app variable, used only during build, then unset before the app starts |
 | `APT_FILE_MANIFEST` | `<app>/Aptfile` | Extra apt packages file |
 | `BUILDPACK_DEBUG` | unset | Set to any value for `set -x` in compile |
 | `HERMES_UV_EXTRAS` | unset | uv extras from upstream's `uv.lock` at compile time (e.g. `messaging edge-tts` for bots + voice) |
@@ -112,7 +120,17 @@ Provide your own `Procfile` in the app to override it.
 | `HERMES_VOICE_AUTO_TTS` / `HERMES_VOICE_AUTO_TTS_MODE` | unset | Build-time `voice.auto_tts` / `voice.auto_tts_mode` settings |
 | `HERMES_CONFIG_YAML` | unset | Full secret YAML, written at startup to `$HERMES_HOME/config.yaml` with mode 0600; overrides generated config |
 
-The buildpack writes `HERMES_CONFIG_YAML` only at container startup to `$HERMES_HOME/config.yaml`, with mode 0600; it is not baked into the image. Set the full Hermes configuration as an app secret variable. The individual `HERMES_STT_*`, `HERMES_TTS_*`, and `HERMES_VOICE_*` vars continue to generate optional config during the build. Provider API keys are kept separately in secret app vars and bridged into `$HERMES_HOME/.env` (0600).
+When `HERMES_PROFILE_NAME` is set, the buildpack clones the repository named by
+`HERMES_PROFILE_REPO` at `HERMES_PROFILE_REF` and requires the manifest's
+`name` to match. It stages `distribution.yaml`, `config.yaml`, `SOUL.md`,
+`mcp.json`, `skills/`, and `plugins/` into the profile home. Cron jobs are not
+staged. For a private GitHub repository, set `HERMES_PROFILE_GITHUB_TOKEN` as a
+Scalingo secret with read-only contents access. The build uses a temporary
+askpass helper; the token is not embedded in the clone URL, written to the
+image, or left in the runtime environment. The app does not need GitHub access
+once the build is complete.
+
+`HERMES_CONFIG_YAML` is written at runtime, not baked into the image. Set the full YAML as an app secret variable; startup writes it to `$HERMES_HOME/config.yaml` with mode 0600. This takes precedence over build-time config generated from individual `HERMES_STT_*`, `HERMES_TTS_*`, and `HERMES_VOICE_*` vars. Keep API keys in separate secret vars.
 
 Note: the Hermes source checkout (~330 MB) is shipped inside the app
 (`/app/hermes-src`) because upstream does not publish installable wheels.
