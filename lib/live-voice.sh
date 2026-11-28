@@ -87,7 +87,10 @@ bp_install_live_voice() {
     local ui_js="${build_dir}/.hermes/plugins/hermes-live/dashboard/dist/index.js"
     if grep -q 'mode: "resume", sessionId: target.sessionId' "$ui_js" 2>/dev/null; then
       status "Remote Hermes: voice bar uses mode:new (cross-app session resume is impossible)"
-      sed -i 's/{ mode: "resume", sessionId: target.sessionId }/{ mode: "new", title: "Live Voice" }/' "$ui_js"
+      # No title: Hermes locks canonical session titles (TitleConflict, 400
+      # invalid_title), so a constant title collides from the second voice
+      # session on.
+      sed -i 's/{ mode: "resume", sessionId: target.sessionId }/{ mode: "new" }/' "$ui_js"
     else
       warn "live-voice: expected resume-mode conversation not found in dashboard plugin; not patching"
     fi
