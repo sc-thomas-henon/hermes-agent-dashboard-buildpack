@@ -13,6 +13,7 @@ source "$BP_DIR/lib/apt.sh"
 source "$BP_DIR/lib/python.sh"
 source "$BP_DIR/lib/web.sh"
 source "$BP_DIR/lib/config.sh"
+source "$BP_DIR/lib/profile.sh"
 
 if [ -n "$(bp_env BUILDPACK_DEBUG "")" ]; then
   set -x
@@ -24,11 +25,13 @@ bp_install_system_packages "$BUILD_DIR"
 bp_setup_python "$BUILD_DIR"
 bp_install_hermes
 bp_install_app_requirements "$BUILD_DIR"
+bp_stage_hermes_profile "$BUILD_DIR"
 bp_write_hermes_config "$BUILD_DIR"
 bp_build_web_dist
 
 status "Writing .profile.d/hermes.sh"
 mkdir -p "${BUILD_DIR}/.profile.d"
+bp_write_profile_selector "$BUILD_DIR"
 cat > "${BUILD_DIR}/.profile.d/hermes.sh" <<'EOF'
 export PATH="/app/.venv/bin:/app/bin:$PATH"
 export PYTHONPATH="/app/hermes-src${PYTHONPATH:+:$PYTHONPATH}"

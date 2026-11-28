@@ -3,6 +3,15 @@ set -e
 
 BUILD_DIR=${1:-}
 
+# This buildpack is also the deployable application source. The app archive may
+# contain its own requirements.txt rather than a Hermesfile or pyproject.toml.
+if [ -f "${BUILD_DIR}/bin/detect" ] && [ -f "${BUILD_DIR}/bin/compile" ] \
+   && [ -f "${BUILD_DIR}/bin/release" ] && [ -f "${BUILD_DIR}/conf/versions.sh" ] \
+   && [ -f "${BUILD_DIR}/lib/python.sh" ]; then
+  echo "Hermes Agent (Python)"
+  exit 0
+fi
+
 for manifest in requirements.txt pyproject.toml; do
   if [ -f "${BUILD_DIR}/${manifest}" ] && grep -qiE 'hermes[-_]agent' "${BUILD_DIR}/${manifest}"; then
     echo "Hermes Agent (Python)"
