@@ -6,8 +6,29 @@ BP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/cache" "$TMP/env"
-
-echo "== bash -n on all scripts =="
+mkdir -p "$TMP/compile-build/.hermes"
+cp "$BP_DIR/test/fixture-app/hermes-config.yaml.example" "$TMP/compile-build/hermes-config.yaml"
+# Exercise config generation in isolation from dependency downloads.
+source "$BP_DIR/lib/common.sh"
+source "$BP_DIR/lib/python.sh"
+BUILD_DIR="$TMP/compile-build"
+CACHE_DIR="$TMP/cache"
+ENV_DIR="$TMP/env"
+printf 'openai' > "$ENV_DIR/HERMES_STT_PROVIDER"
+printf 'English' > "$ENV_DIR/HERMES_STT_LANGUAGE"
+bp_write_hermes_config "$BUILD_DIR"
+grep -q '^platforms:$' "$BUILD_DIR/.hermes/config.yaml"
+grep -q '^stt:$' "$BUILD_DIR/.hermes/config.yaml"
+grep -q '^  provider: openai$' "$BUILD_DIR/.hermes/config.yaml"
+grep -q '^  language: English$' "$BUILD_DIR/.hermes/config.yaml"
+rm "$ENV_DIR/HERMES_STT_PROVIDER" "$ENV_DIR/HERMES_STT_LANGUAGE"
+bp_write_hermes_config "$BUILD_DIR"
+grep -q '^platforms:$' "$BUILD_DIR/.hermes/config.yaml"
+if grep -q '^stt:$' "$BUILD_DIR/.hermes/config.yaml"; then
+  echo "FAIL: removed build var remained in copied config"
+  exit 1
+fi
+test ! -f "$BUILD_DIR/.hermes/config.yaml.generated"
 for f in "$BP_DIR"/bin/detect "$BP_DIR"/bin/compile "$BP_DIR"/bin/release \
          "$BP_DIR"/lib/*.sh "$BP_DIR"/conf/*.sh "$BP_DIR"/test/run.sh; do
   bash -n "$f"

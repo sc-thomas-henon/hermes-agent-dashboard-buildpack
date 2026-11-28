@@ -150,11 +150,26 @@ bp_write_hermes_config() {
   tts_voice="$(bp_env HERMES_TTS_VOICE "")"
   voice_auto_tts="$(bp_env HERMES_VOICE_AUTO_TTS "")"
   voice_auto_tts_mode="$(bp_env HERMES_VOICE_AUTO_TTS_MODE "")"
-  if [ -z "${stt_provider}${stt_language}${stt_model}${tts_provider}${tts_voice}${voice_auto_tts}${voice_auto_tts_mode}" ]; then
+  local source_config="${build_dir}/hermes-config.yaml"
+  local has_env_config=0
+  if [ -n "${stt_provider}${stt_language}${stt_model}${tts_provider}${tts_voice}${voice_auto_tts}${voice_auto_tts_mode}" ]; then
+    has_env_config=1
+  fi
+  if [ ! -f "$source_config" ] && [ "$has_env_config" -eq 0 ]; then
     return 0
   fi
-  status "Writing .hermes/config.yaml from HERMES_STT_*/HERMES_TTS_*/HERMES_VOICE_* env vars"
+  status "Writing persistent .hermes/config.yaml"
   mkdir -p "${build_dir}/.hermes"
+  if [ -f "$source_config" ]; then
+    cp "$source_config" "${build_dir}/.hermes/config.yaml"
+  else
+    : > "${build_dir}/.hermes/config.yaml"
+  fi
+  if [ "$has_env_config" -eq 0 ]; then
+    return 0
+  fi
+
+  local generated_config="${build_dir}/.hermes/config.yaml.generated"
   {
     if [ -n "$stt_provider" ] || [ -n "$stt_language" ] || [ -n "$stt_model" ]; then
       echo "stt:"
@@ -176,7 +191,11 @@ bp_write_hermes_config() {
       if [ -n "$voice_auto_tts" ]; then printf '  auto_tts: %s\n' "$voice_auto_tts"; fi
       if [ -n "$voice_auto_tts_mode" ]; then printf '  auto_tts_mode: %s\n' "$voice_auto_tts_mode"; fi
     fi
-  } > "${build_dir}/.hermes/config.yaml"
+  } > "$generated_config"
+  # Generated config is a separate YAML document so existing application
+  # settings are preserved without duplicate keys in the same document.
+  cat "$generated_config" >> "${build_dir}/.hermes/config.yaml"
+  rm -f "$generated_config"
 }
 
 # bp_install_app_requirements BUILD_DIR — installs the app's requirements.txt

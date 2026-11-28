@@ -109,9 +109,9 @@ Provide your own `Procfile` in the app to override it.
 | `HERMES_TTS_PROVIDER` / `HERMES_TTS_VOICE` | unset | Baked as `tts.provider` / `tts.edge.voice` |
 | `HERMES_VOICE_AUTO_TTS` / `HERMES_VOICE_AUTO_TTS_MODE` | unset | Baked as `voice.auto_tts` / `voice.auto_tts_mode` |
 
-These `HERMES_*` vars are compile-time only (baked `config.yaml`, ephemeral fs);
-credentials (`*_API_KEY`, `*_BOT_TOKEN`, `VOICE_TOOLS_OPENAI_KEY`) stay env-only
-and are bridged into `$HERMES_HOME/.env` (0600) at container boot.
+For a full Hermes config, add a `hermes-config.yaml` file at the application root. The buildpack copies it to `/app/.hermes/config.yaml`, which is `$HERMES_HOME/config.yaml` by default and is included in the deployed app image. The file is optional; when present, it is preserved alongside the supported `HERMES_STT_*`, `HERMES_TTS_*`, and `HERMES_VOICE_*` settings generated at build time. Avoid setting the same keys in both sources. Keep secrets out of this file; use app config vars for credentials.
+
+These `HERMES_*` vars are compile-time only (they generate the baked `config.yaml`, since the container fs is ephemeral); credentials (`*_API_KEY`, `*_BOT_TOKEN`, `VOICE_TOOLS_OPENAI_KEY`) stay env-only and are bridged into `$HERMES_HOME/.env` (0600) at container boot.
 
 Note: the Hermes source checkout (~330 MB) is shipped inside the app
 (`/app/hermes-src`) because upstream does not publish installable wheels.
