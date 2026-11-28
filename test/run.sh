@@ -50,7 +50,7 @@ done
 echo "OK"
 
 echo "== detect on buildpack source itself (expect match) =="
-"$BP_DIR/bin/detect" "$BP_DIR"
+"$BP_DIR/bin/detect" "$BP_DIR" | grep -qx 'Hermes Agent (Python)'
 echo "OK"
 
 echo "== detect on fixture app (expect match) =="
