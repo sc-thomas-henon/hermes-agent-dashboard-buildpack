@@ -49,6 +49,10 @@ for f in "$BP_DIR"/bin/detect "$BP_DIR"/bin/compile "$BP_DIR"/bin/release \
 done
 echo "OK"
 
+echo "== detect on buildpack source itself (expect match) =="
+"$BP_DIR/bin/detect" "$BP_DIR"
+echo "OK"
+
 echo "== detect on fixture app (expect match) =="
 "$BP_DIR/bin/detect" "$BP_DIR/test/fixture-app"
 echo "OK"
