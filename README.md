@@ -66,7 +66,11 @@ The buildpack applies when the application root contains:
    builtins to `/usr/share/nodejs`; Node >= 25 also links `libatomic.so.1`,
    provided by `libatomic1` in `.apt`), since the assets are not in the git
    checkout. Node deps are cached via the pnpm store in the build cache.
-5. Writes `.profile.d/hermes.sh` which exports:
+6. Copies `conf/config.yaml` into `/app/.hermes/config.yaml` as the default Hermes
+   configuration. An app-root `hermes-config.yaml` replaces that default. Supported
+   `HERMES_STT_*`, `HERMES_TTS_*`, and `HERMES_VOICE_*` variables are merged over
+   the selected file at build time.
+6. Writes `.profile.d/hermes.sh` which exports:
    - `PATH` with `/app/.venv/bin` first,
    - `HERMES_HOME` (default `/app/.hermes`),
    - `API_SERVER_HOST=0.0.0.0` and `API_SERVER_PORT=$PORT` so the gateway's
@@ -109,7 +113,7 @@ Provide your own `Procfile` in the app to override it.
 | `HERMES_TTS_PROVIDER` / `HERMES_TTS_VOICE` | unset | Baked as `tts.provider` / `tts.edge.voice` |
 | `HERMES_VOICE_AUTO_TTS` / `HERMES_VOICE_AUTO_TTS_MODE` | unset | Baked as `voice.auto_tts` / `voice.auto_tts_mode` |
 
-For a full Hermes config, add a `hermes-config.yaml` file at the application root. The buildpack copies it to `/app/.hermes/config.yaml`, which is `$HERMES_HOME/config.yaml` by default and is included in the deployed app image. The file is optional; when present, it is preserved alongside the supported `HERMES_STT_*`, `HERMES_TTS_*`, and `HERMES_VOICE_*` settings generated at build time. Avoid setting the same keys in both sources. Keep secrets out of this file; use app config vars for credentials.
+The buildpack ships a default `conf/config.yaml` with the Hermes Live plugin, the `gpt-6-luna` OpenAI-compatible model setup, the command allowlist, and OpenAI TTS (`nova`). It is copied to `/app/.hermes/config.yaml` (the default `$HERMES_HOME/config.yaml`) in the deployed image. To replace the whole default config, put `hermes-config.yaml` at the application root. Supported `HERMES_STT_*`, `HERMES_TTS_*`, and `HERMES_VOICE_*` settings are merged over whichever file is selected. Keep credentials out of YAML; use app config vars for secrets.
 
 These `HERMES_*` vars are compile-time only (they generate the baked `config.yaml`, since the container fs is ephemeral); credentials (`*_API_KEY`, `*_BOT_TOKEN`, `VOICE_TOOLS_OPENAI_KEY`) stay env-only and are bridged into `$HERMES_HOME/.env` (0600) at container boot.
 

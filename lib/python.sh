@@ -151,6 +151,9 @@ bp_write_hermes_config() {
   voice_auto_tts="$(bp_env HERMES_VOICE_AUTO_TTS "")"
   voice_auto_tts_mode="$(bp_env HERMES_VOICE_AUTO_TTS_MODE "")"
   local source_config="${build_dir}/hermes-config.yaml"
+  if [ ! -f "$source_config" ]; then
+    source_config="$BP_DIR/conf/config.yaml"
+  fi
   local has_env_config=0
   if [ -n "${stt_provider}${stt_language}${stt_model}${tts_provider}${tts_voice}${voice_auto_tts}${voice_auto_tts_mode}" ]; then
     has_env_config=1
@@ -192,9 +195,29 @@ bp_write_hermes_config() {
       if [ -n "$voice_auto_tts_mode" ]; then printf '  auto_tts_mode: %s\n' "$voice_auto_tts_mode"; fi
     fi
   } > "$generated_config"
-  # Generated config is a separate YAML document so existing application
-  # settings are preserved without duplicate keys in the same document.
-  cat "$generated_config" >> "${build_dir}/.hermes/config.yaml"
+  # Merge the build-time overlay into the source mapping so duplicate top-level
+  # sections (for example `tts`) remain a single valid YAML document.
+  "$VENV_DIR/bin/python" - "$source_config" "$generated_config" "${build_dir}/.hermes/config.yaml" <<'PY'
+import sys
+from pathlib import Path
+from ruamel.yaml import YAML
+
+yaml = YAML(typ="safe")
+source_path, generated_path, output_path = map(Path, sys.argv[1:])
+source = yaml.load(source_path.read_text()) or {}
+generated = yaml.load(generated_path.read_text()) or {}
+
+def merge(base, overlay):
+    if not isinstance(base, dict) or not isinstance(overlay, dict):
+        return overlay
+    result = dict(base)
+    for key, value in overlay.items():
+        result[key] = merge(result[key], value) if key in result else value
+    return result
+
+with output_path.open("w") as output:
+    yaml.dump(merge(source, generated), output)
+PY
   rm -f "$generated_config"
 }
 

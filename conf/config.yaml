@@ -1,0 +1,16 @@
+plugins:
+  enabled:
+    - hermes-live
+model:
+  default: gpt-6-luna
+  provider: openai-api
+  base_url: https://api.openai.com/v1
+  api_mode: codex_responses
+_config_version: 54
+command_allowlist:
+  - script execution via heredoc
+  - stop/restart hermes gateway (kills running agents)
+tts:
+  provider: openai
+  openai:
+    voice: nova

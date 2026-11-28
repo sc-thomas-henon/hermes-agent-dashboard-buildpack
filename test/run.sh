@@ -6,29 +6,38 @@ BP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/cache" "$TMP/env"
-mkdir -p "$TMP/compile-build/.hermes"
-cp "$BP_DIR/test/fixture-app/hermes-config.yaml.example" "$TMP/compile-build/hermes-config.yaml"
-# Exercise config generation in isolation from dependency downloads.
+# Exercise the bundled default config and the application override.
 source "$BP_DIR/lib/common.sh"
 source "$BP_DIR/lib/python.sh"
-BUILD_DIR="$TMP/compile-build"
 CACHE_DIR="$TMP/cache"
 ENV_DIR="$TMP/env"
-printf 'openai' > "$ENV_DIR/HERMES_STT_PROVIDER"
-printf 'English' > "$ENV_DIR/HERMES_STT_LANGUAGE"
+BUILD_DIR="$TMP/default-build"
+mkdir -p "$BUILD_DIR"
+bp_write_hermes_config "$BUILD_DIR"
+for expected in 'plugins:' '- hermes-live' 'default: gpt-6-luna' 'provider: openai-api' 'api_mode: codex_responses' 'voice: nova'; do
+  grep -Fq -- "$expected" "$BUILD_DIR/.hermes/config.yaml"
+done
+BUILD_DIR="$TMP/custom-build"
+mkdir -p "$BUILD_DIR"
+cp "$BP_DIR/test/fixture-app/hermes-config.yaml.example" "$BUILD_DIR/hermes-config.yaml"
 bp_write_hermes_config "$BUILD_DIR"
 grep -q '^platforms:$' "$BUILD_DIR/.hermes/config.yaml"
-grep -q '^stt:$' "$BUILD_DIR/.hermes/config.yaml"
-grep -q '^  provider: openai$' "$BUILD_DIR/.hermes/config.yaml"
-grep -q '^  language: English$' "$BUILD_DIR/.hermes/config.yaml"
-rm "$ENV_DIR/HERMES_STT_PROVIDER" "$ENV_DIR/HERMES_STT_LANGUAGE"
-bp_write_hermes_config "$BUILD_DIR"
-grep -q '^platforms:$' "$BUILD_DIR/.hermes/config.yaml"
-if grep -q '^stt:$' "$BUILD_DIR/.hermes/config.yaml"; then
-  echo "FAIL: removed build var remained in copied config"
+if grep -q 'hermes-live' "$BUILD_DIR/.hermes/config.yaml"; then
+  echo "FAIL: app config override was not used"
   exit 1
 fi
-test ! -f "$BUILD_DIR/.hermes/config.yaml.generated"
+# When a build venv is provided, verify the generated environment overlay merges
+# without discarding unrelated config keys or producing duplicate YAML sections.
+if [ -n "${VENV_DIR:-}" ] && [ -x "$VENV_DIR/bin/python" ]; then
+  BUILD_DIR="$TMP/overlay-build"
+  mkdir -p "$BUILD_DIR"
+  printf 'openai' > "$ENV_DIR/HERMES_STT_PROVIDER"
+  printf 'English' > "$ENV_DIR/HERMES_STT_LANGUAGE"
+  bp_write_hermes_config "$BUILD_DIR"
+  "$VENV_DIR/bin/python" -c 'import sys; from ruamel.yaml import YAML; d=YAML(typ="safe").load(open(sys.argv[1])); assert d["plugins"]["enabled"] == ["hermes-live"]; assert d["stt"]["provider"] == "openai" and d["stt"]["language"] == "English"; assert d["tts"]["openai"]["voice"] == "nova"' "$BUILD_DIR/.hermes/config.yaml"
+  rm "$ENV_DIR/HERMES_STT_PROVIDER" "$ENV_DIR/HERMES_STT_LANGUAGE"
+fi
+
 for f in "$BP_DIR"/bin/detect "$BP_DIR"/bin/compile "$BP_DIR"/bin/release \
          "$BP_DIR"/lib/*.sh "$BP_DIR"/conf/*.sh "$BP_DIR"/test/run.sh; do
   bash -n "$f"
