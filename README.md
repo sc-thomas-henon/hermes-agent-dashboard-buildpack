@@ -164,7 +164,18 @@ What the buildpack does when the flag is set:
   `HERMES_LIVE_AUTH_TOKEN` is needed and it is never exposed to the network;
   the dashboard plugin relays it same-origin.
 
-Requirements on the app config vars:
+**Remote Hermes (recommended when a separate agent app exists)**: `hermes
+dashboard` runs agents in-process and never starts the `api_server` platform,
+so the loopback default has nothing to talk to. Point the gateway at another
+app's public api_server instead:
+
+- `HERMES_BASE_URL=https://<agent-app>.osc-fr1.scalingo.io` — the remote
+  Hermes API server root (HTTPS, no credentials in the URL),
+- `HERMES_AGENT_API_SERVER_KEY` — that server's `API_SERVER_KEY` (bearer).
+
+With these set, the local `API_SERVER_KEY` is no longer required for voice.
+
+Requirements on the app config vars (loopback mode):
 
 - `API_SERVER_KEY` (≥ 16 chars): enables the Hermes API server the gateway
   talks to. With Live Voice on, the API server moves to `127.0.0.1:8642`

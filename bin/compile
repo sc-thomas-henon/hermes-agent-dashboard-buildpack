@@ -107,8 +107,14 @@ if [ "${HERMES_LIVE_VOICE:-}" = "1" ] && [ -d /app/.hermes-live-voice ]; then
                   printf '%s\n' "$_l" >>"${_hlv_home}/logs/hermes-live-voice.log"
                 done)
       while true; do
-        HERMES_BASE_URL="http://127.0.0.1:${API_SERVER_PORT:-8642}" \
-        HERMES_AGENT_API_SERVER_KEY="${API_SERVER_KEY}" \
+        # HERMES_BASE_URL / HERMES_AGENT_API_SERVER_KEY can be overridden as
+        # app config vars to point the gateway at a REMOTE Hermes API server
+        # (e.g. the hermes-agent app's public api_server). This is required
+        # when the dashboard process hosts no api_server of its own: `hermes
+        # dashboard` runs agents in-process and does not start the api_server
+        # platform, so the loopback default below has nothing to talk to.
+        HERMES_BASE_URL="${HERMES_BASE_URL:-http://127.0.0.1:${API_SERVER_PORT:-8642}}" \
+        HERMES_AGENT_API_SERVER_KEY="${HERMES_AGENT_API_SERVER_KEY:-${API_SERVER_KEY}}" \
         HERMES_LIVE_HOST="127.0.0.1" \
         HERMES_LIVE_PORT="${HERMES_LIVE_PORT:-8788}" \
         HERMES_LIVE_TASK_STATE_FILE="${_hlv_home}/hermes-live/tasks-v1.json" \
