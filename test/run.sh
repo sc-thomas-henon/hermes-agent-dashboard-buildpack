@@ -49,8 +49,13 @@ for f in "$BP_DIR"/bin/detect "$BP_DIR"/bin/compile "$BP_DIR"/bin/release \
 done
 echo "OK"
 
-echo "== detect on buildpack source itself (expect match) =="
-"$BP_DIR/bin/detect" "$BP_DIR" | grep -qx 'Hermes Agent (Python)'
+echo "== detect on app archive fixture (expect match) =="
+mkdir -p "$TMP/app-source/bin" "$TMP/app-source/conf" "$TMP/app-source/lib"
+cp "$BP_DIR/bin/"* "$TMP/app-source/bin/"
+cp "$BP_DIR/conf/versions.sh" "$TMP/app-source/conf/"
+cp "$BP_DIR/lib/python.sh" "$TMP/app-source/lib/"
+cp "$BP_DIR/test/fixture-app/requirements.txt" "$TMP/app-source/requirements.txt"
+"$BP_DIR/bin/detect" "$TMP/app-source" | grep -qx 'Hermes Agent (Python)'
 echo "OK"
 
 echo "== detect on fixture app (expect match) =="
