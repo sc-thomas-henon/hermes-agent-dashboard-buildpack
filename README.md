@@ -82,8 +82,19 @@ The buildpack applies when the application root contains:
 `bin/release` declares the default process type:
 
 ```
-web: hermes dashboard --host 0.0.0.0 --port $PORT
+web: hermes dashboard --isolated --host 0.0.0.0 --port $PORT
 ```
+
+`--isolated` scopes the server to the staged profile (`HERMES_PROFILE_NAME`).
+Without it, Hermes routes a named-profile launch to the single machine-level
+dashboard by re-execing `-p default dashboard --open-profile <profile>` and
+pinning `HERMES_HOME` to the machine root (`/app/.hermes`). That root
+`config.yaml` carries no `tts`/`stt` block, so server-side voice — the
+dashboard's speak/transcribe endpoints — ignores the profile's config (e.g.
+`tts.provider: openrouter`) and falls back to the `edge` default, failing with
+"No TTS provider available" unless `edge-tts` happens to be installed.
+`--isolated` keeps the server in the staged profile, so it reads
+`profiles/<name>/config.yaml`. It is a no-op when no profile is staged.
 
 `.profile.d/hermes.sh` also exports `HERMES_WEB_DIST=/app/hermes-src/hermes_cli/web_dist`:
 with it set, `hermes dashboard` serves the prebuilt dist instead of rebuilding at
