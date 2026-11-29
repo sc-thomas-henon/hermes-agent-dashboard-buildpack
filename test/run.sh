@@ -43,7 +43,7 @@ if [ -n "${VENV_DIR:-}" ] && [ -x "$VENV_DIR/bin/python" ]; then
   "$VENV_DIR/bin/python" -c 'import sys; from ruamel.yaml import YAML; d=YAML(typ="safe").load(open(sys.argv[1])); assert d["stt"]["provider"] == "openai" and d["stt"]["language"] == "French"' "$BUILD_DIR/.hermes/config.yaml"
 fi
 
-echo "== fetch and stage profile repository =="
+echo "== profile is no longer cloned at build time =="
 PROFILE_BUILD="$TMP/profile-build"
 PROFILE_REPO="$TMP/my-hermes"
 PROFILE_ENV="$TMP/profile-env"
@@ -63,21 +63,55 @@ printf '%s\n' "$PROFILE_REPO" > "$PROFILE_ENV/HERMES_PROFILE_REPO"
 printf 'main\n' > "$PROFILE_ENV/HERMES_PROFILE_REF"
 ENV_DIR="$PROFILE_ENV"
 source "$BP_DIR/lib/profile.sh"
-bp_stage_hermes_profile "$PROFILE_BUILD"
-PROFILE_HOME="$PROFILE_BUILD/.hermes/profiles/tech-digest"
-test -f "$PROFILE_HOME/distribution.yaml"
-grep -q 'from remote profile repo' "$PROFILE_HOME/SOUL.md"
-test -f "$PROFILE_HOME/skills/tech-digest/SKILL.md"
-test ! -e "$PROFILE_HOME/.env"
-test ! -e "$PROFILE_HOME/auth.json"
+# The build only resolves the identity; nothing is cloned into the app.
+BP_TEST_ALLOW_LOCAL_PROFILE_REPO=1 bp_resolve_profile_env "$PROFILE_BUILD"
+test ! -e "$PROFILE_BUILD/.hermes/profiles/tech-digest"
+test ! -e "$PROFILE_BUILD/.hermes-profile-source"
+grep -qx 'export HERMES_PROFILE_NAME=tech-digest' "$PROFILE_BUILD/.profile.d/001_hermes_profile_env.sh"
+grep -qx 'export HERMES_PROFILE_REF=main' "$PROFILE_BUILD/.profile.d/001_hermes_profile_env.sh"
 bp_write_profile_selector "$PROFILE_BUILD"
+test -f "$PROFILE_BUILD/.profile.d/000_hermes_profile.sh"
+
+echo "== runtime fetch materializes the profile home =="
+# 1) A local path is refused: the runtime fetcher only accepts GitHub URLs.
+if ( export HERMES_PROFILE_NAME=tech-digest HERMES_PROFILE_REPO="$PROFILE_REPO" \
+          HERMES_PROFILE_REF=main; unset HERMES_HOME
+     . "$PROFILE_BUILD/.profile.d/000_hermes_profile.sh" ) 2>/dev/null; then
+  echo "FAIL: a non-GitHub profile repo must be refused at runtime"
+  exit 1
+fi
+
+# 2) The build-only credential never survives the boot.
+if ( export HERMES_PROFILE_NAME=tech-digest HERMES_PROFILE_REPO="$PROFILE_REPO" \
+          HERMES_PROFILE_REF=main HERMES_PROFILE_GITHUB_TOKEN=test-only-secret
+     unset HERMES_HOME
+     . "$PROFILE_BUILD/.profile.d/000_hermes_profile.sh"
+     test -n "${HERMES_PROFILE_GITHUB_TOKEN:-}" ) 2>/dev/null; then
+  echo "FAIL: HERMES_PROFILE_GITHUB_TOKEN leaked into the runtime environment"
+  exit 1
+fi
+
+# 3) The real clone path, against a local repository (github.com is unreachable
+#    here): only the URL guard is bypassed, not the fetch itself.
 (
-  export HERMES_PROFILE_NAME=tech-digest HERMES_PROFILE_GITHUB_TOKEN=test-only-secret
-  unset HERMES_HOME
-  source "$PROFILE_BUILD/.profile.d/000_hermes_profile.sh"
-  test "$HERMES_HOME" = /app/.hermes/profiles/tech-digest
-  test -z "${HERMES_PROFILE_GITHUB_TOKEN:-}"
+  export HERMES_PROFILE_NAME=tech-digest HERMES_PROFILE_REPO="$PROFILE_REPO" \
+         HERMES_PROFILE_REF=main
+  export HERMES_HOME="$TMP/runtime-home/profiles/tech-digest"
+  # Load only the function: the auto-run block at the end of profile-env.sh is
+  # replaced by an explicit call after the URL guard is relaxed.
+  set +u
+  eval "$(sed '/^_unset_profile_build_credential$/,$d' "$BP_DIR/lib/profile-env.sh")"
+  set -u
+  _hermes_profile_repo_network() { return 0; }
+  bp_fetch_profile_home
+  test -f "$HERMES_HOME/distribution.yaml"
+  grep -q 'from remote profile repo' "$HERMES_HOME/SOUL.md"
+  test -f "$HERMES_HOME/skills/tech-digest/SKILL.md"
+  test ! -e "$HERMES_HOME/.env"
+  test ! -e "$HERMES_HOME/auth.json"
+  test ! -e "${HERMES_HOME}.staging"
 )
+echo "OK"
 
 echo "== profile runtime config and shell checks =="
 for f in "$BP_DIR"/bin/detect "$BP_DIR"/bin/compile "$BP_DIR"/bin/release \

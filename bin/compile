@@ -25,7 +25,7 @@ bp_install_system_packages "$BUILD_DIR"
 bp_setup_python "$BUILD_DIR"
 bp_install_hermes
 bp_install_app_requirements "$BUILD_DIR"
-bp_stage_hermes_profile "$BUILD_DIR"
+bp_resolve_profile_env "$BUILD_DIR"
 bp_write_hermes_config "$BUILD_DIR"
 bp_build_web_dist
 
