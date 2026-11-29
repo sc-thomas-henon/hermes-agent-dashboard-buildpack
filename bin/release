@@ -8,5 +8,12 @@ addons:
 config_vars:
   PATH: /app/.venv/bin:/app/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 default_process_types:
-  web: hermes dashboard --host 0.0.0.0 --port \$PORT
+  # --isolated: scope the dashboard to the staged profile (HERMES_PROFILE_NAME) instead of
+  # routing to the machine-level default profile. Without it, Hermes re-execs the launch as
+  # \`-p default dashboard --open-profile <profile>\` and pins HERMES_HOME to the machine root
+  # (/app/.hermes), whose config.yaml carries no tts/stt block — so server-side voice (the
+  # dashboard's speak/transcribe endpoints) ignores the profile's config (e.g.
+  # tts.provider=openrouter) and falls back to the edge default. --isolated keeps the server
+  # in the staged profile, so it reads profiles/<name>/config.yaml. No-op without a profile.
+  web: hermes dashboard --isolated --host 0.0.0.0 --port \$PORT
 EOF
