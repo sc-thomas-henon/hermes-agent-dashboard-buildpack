@@ -1,7 +1,8 @@
 # Hermes Agent Dashboard Buildpack for Scalingo
 
-Buildpack that deploys the **Hermes web dashboard** (`hermes dashboard`) on
-Scalingo. The agent/gateway variant lives in
+Buildpack for the `hermes-agent-dashboard` Scalingo application. It runs
+the **Hermes web dashboard** (`hermes dashboard`). For the `hermes-agent`
+agent/gateway application, use
 [hermes-agent-buildpack](https://github.com/sc-thomas-henon/hermes-agent-buildpack).
 
 Note: this repository must be **public** — the Scalingo builder clones
@@ -19,10 +20,10 @@ into the app at build time.
 
 ## Usage
 
-Set the `BUILDPACK_URL` environment variable on your Scalingo application:
+Set `BUILDPACK_URL` on the `hermes-agent-dashboard` Scalingo application:
 
 ```
-scalingo --app my-app env-set BUILDPACK_URL=https://github.com/sc-thomas-henon/hermes-agent-buildpack
+scalingo --app hermes-agent-dashboard env-set BUILDPACK_URL=https://github.com/sc-thomas-henon/hermes-agent-dashboard-buildpack
 ```
 
 To test a branch instead of the default branch, append `#branch-name` to the
@@ -135,25 +136,11 @@ once the build is complete.
 Note: the Hermes source checkout (~330 MB) is shipped inside the app
 (`/app/hermes-src`) because upstream does not publish installable wheels.
 
-## Enabling the HTTP API on Scalingo (via environment variables)
+## Gateway HTTP API
 
-No `config.yaml` is needed: Hermes enables the `api_server` platform from the
-environment alone (`gateway/config_env.py` in hermes-agent). Set these as
-Scalingo config vars on the app (`scalingo env-set` or `POST /v1/apps/:app/variables`):
-
-| Variable | Example | Effect |
-| --- | --- | --- |
-| `API_SERVER_KEY` | `scalingo env-set API_SERVER_KEY=$(openssl rand -hex 16)` | Enables the API server (key must be ≥ 16 chars) and is the Bearer token |
-| `API_SERVER_HOST` | `0.0.0.0` | Bind address (buildpack default) |
-| `API_SERVER_PORT` | `$PORT` | Bind port (buildpack maps Scalingo's `$PORT` by default) |
-| `API_SERVER_CORS_ORIGINS` | `https://example.com` | Optional CORS origins (CSV) |
-| `API_SERVER_MODEL_NAME` | `hermes-agent` | Optional model name override |
-
-The buildpack's `.profile.d/hermes.sh` provides the `0.0.0.0` / `$PORT`
-defaults, and app config vars override them. The API is then reachable on the
-application URL: `GET /v1/models`, `POST /v1/chat/completions`, … with
-`Authorization: Bearer $API_SERVER_KEY`. A plain `config.yaml` in
-`$HERMES_HOME` still works too and is merged underneath the env overrides.
+Enable the gateway HTTP API on `hermes-agent` using the
+[agent/gateway buildpack](https://github.com/sc-thomas-henon/hermes-agent-buildpack#enabling-the-http-api-on-scalingo-via-environment-variables).
+Do not set `API_SERVER_KEY` on `hermes-agent-dashboard`.
 
 ## Deploying an app with this buildpack
 
@@ -161,9 +148,6 @@ application URL: `GET /v1/models`, `POST /v1/chat/completions`, … with
   branch). With the Scalingo API, archive deploys (`POST /v1/sources`, PUT the
   tar.gz, then `POST /v1/apps/:app/deployments` with `source_url`) require the
   tar to contain a **single top-level folder** with the app files inside.
-- The gateway's HTTP platforms (`api_server`, webhooks) need `aiohttp`, which
-  upstream only ships in opt-in extras; the buildpack installs the pinned
-  version (`HERMES_EXTRA_PACKAGES` in `conf/versions.sh`).
 
 ## Local testing
 
@@ -171,7 +155,7 @@ Run the buildpack scripts in the same image Scalingo uses:
 
 ```
 docker run --pull always --rm -it --env STACK=scalingo-26 \
-  --volume /path/to/hermes-agent-buildpack:/buildpack \
+  --volume /path/to/hermes-agent-dashboard-buildpack:/buildpack \
   --volume /path/to/application:/build \
   scalingo/scalingo-26:latest bash
 
