@@ -66,6 +66,22 @@ EOF
   printf 'import bp_findlib_patch\n' > "${site_packages}/zz_bp_findlib.pth"
 }
 
+# bp_apply_patches DIR — applies buildpack-maintained patches to the upstream
+# checkout. These are fixes not yet in the pinned HERMES_AGENT_VERSION tag; they
+# are re-applied on every build, so bumping the tag past a fix fails the build
+# loudly (set -e) rather than silently shipping an unpatched tree. `git apply`
+# is used (git ships in the stack image) so no extra `patch` binary is needed.
+bp_apply_patches() {
+  local target="$1"
+  [ -d "${BP_DIR}/patches" ] || return 0
+  local patch_file
+  for patch_file in "${BP_DIR}"/patches/*.patch; do
+    [ -e "$patch_file" ] || continue
+    status "Applying patch $(basename "$patch_file")"
+    git -C "$target" apply -p1 --whitespace=nowarn "$patch_file"
+  done
+}
+
 # bp_install_hermes — installs hermes-agent's locked dependencies from the pinned
 # git tag and ships the source checkout in the app.
 # Hermes only supports source-checkout installs (its setup.py refuses to build
@@ -92,6 +108,7 @@ bp_install_hermes() {
   rm -rf "${BUILD_DIR}/hermes-src"
   cp -a "$src_cache" "${BUILD_DIR}/hermes-src"
   rm -rf "${BUILD_DIR}/hermes-src/.git"
+  bp_apply_patches "${BUILD_DIR}/hermes-src"
   local extra_args=()
   local extra
   for extra in $(bp_env HERMES_UV_EXTRAS ""); do

@@ -1,0 +1,81 @@
+--- a/pm/cli.py
++++ b/pm/cli.py
+@@ -401,6 +401,17 @@
+         from pm.install import activate
+ 
+         problems = activate(allow_incomplete=True)
++        if problems and extras and not args.names:
++            # Extras-only installs are additive on a provisioned tree and must
++            # stay cheap there — the missing-extra hint (`hermes pm install
++            # --extra X`) is run mid-session and should not re-fetch tools. But
++            # a tree whose tool closure was never published (a partial
++            # bootstrap) must not dead-end at the check below: publish the same
++            # tool roots a bare install would, then re-check.
++            if _install_names(tool_roots(_lockfile().names()), target=cross_target,
++                              verify=not trust_recorded):
++                return 1
++            problems = activate(allow_incomplete=True)
+         if problems:
+             print(f"✗ tools not on PATH before venv sync: {'; '.join(problems)}", flush=True)
+             return 1
+--- a/tests/pm/test_install_extra.py
++++ b/tests/pm/test_install_extra.py
+@@ -34,6 +34,58 @@
+     assert synced == [["otlp", "mcp"]]
+ 
+ 
++def test_extra_publishes_the_tool_closure_when_the_tree_is_unprovisioned(monkeypatch):
++    """A cold tree must not dead-end before the venv sync.
++
++    `--extra X` alone installs the tool closure (ffmpeg, pnpm, ripgrep, …) when
++    it is missing, exactly like a bare install, then re-checks. It used to
++    abort with 'tools not on PATH before venv sync' on any tree whose managed
++    tools were not yet published (a partial bootstrap).
++    """
++    from pm import cli
++    from pm import install as install_mod
++    from pm.install import _lockfile
++    from pm.registry import source_install_packages, tool_roots
++
++    installed = []
++    synced = []
++    required = set(tool_roots(source_install_packages(_lockfile().names())))
++    assert required, "lockfile exposes no tool roots; this test would be vacuous"
++
++    def activate(**kwargs):
++        # Activation composes the managed tool dirs onto PATH; anything the
++        # install did not publish is reported as a problem.
++        missing = required - set(installed)
++        return [f"{t}: not installed or outdated" for t in sorted(missing)]
++
++    monkeypatch.setattr(cli, "_install_names",
++                        lambda names, target=None, **kwargs: installed.extend(names) or 0)
++    monkeypatch.setattr(install_mod, "activate", activate)
++    monkeypatch.setattr(install_mod, "sync_venv", lambda extras, **kwargs: synced.append(list(extras)))
++
++    assert cli.cmd_install(SimpleNamespace(names=[], extra=["edge-tts"], target=None, tools_only=False)) == 0
++    assert set(installed) == required
++    assert synced == [["edge-tts"]]
++
++
++def test_extra_fetches_no_tools_on_a_provisioned_tree(monkeypatch):
++    """The missing-extra hint stays cheap: with tools already on PATH, `--extra`
++    publishes nothing and just syncs the extra."""
++    from pm import cli
++    from pm import install as install_mod
++
++    installed = []
++    synced = []
++    monkeypatch.setattr(cli, "_install_names",
++                        lambda names, target=None, **kwargs: installed.append(list(names)) or 0)
++    monkeypatch.setattr(install_mod, "activate", lambda **kwargs: [])
++    monkeypatch.setattr(install_mod, "sync_venv", lambda extras, **kwargs: synced.append(list(extras)))
++
++    assert cli.cmd_install(SimpleNamespace(names=[], extra=["edge-tts"], target=None, tools_only=False)) == 0
++    assert all(not names for names in installed), f"tools fetched on a provisioned tree: {installed}"
++    assert synced == [["edge-tts"]]
++
++
+ def test_cold_runtime_refusal_names_the_extra(monkeypatch, tmp_path):
+     from pm import client
+     from pm import receipt

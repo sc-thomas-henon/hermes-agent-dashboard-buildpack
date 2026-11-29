@@ -104,6 +104,23 @@ multiplexing, a scope miss never falls back to `os.environ`.
 
 Provide your own `Procfile` in the app to override it.
 
+## Local patches
+
+Fixes that are not yet in the pinned upstream tag are carried as patch files
+under `patches/`. `bp_install_hermes` applies every `patches/*.patch` to the
+freshly cloned checkout with `git apply -p1` on each build (see
+`bp_apply_patches` in `lib/python.sh`). Because they are re-applied on every
+build, bumping `HERMES_AGENT_VERSION` past one of these fixes makes the build
+fail loudly instead of silently shipping an unpatched tree — delete the
+corresponding patch when that happens.
+
+Currently carried:
+
+- `0001-pm-extra-provisions-tool-closure.patch` — `hermes pm install --extra X`
+  publishes the managed tool closure (`ffmpeg`, `pnpm`, `ripgrep`, …) when it is
+  missing, instead of aborting with `tools not on PATH before venv sync` on a
+  partially bootstrapped tree, which left the extra uninstalled.
+
 ## Configuration variables
 
 | Variable | Default | Description |
