@@ -67,10 +67,14 @@ The buildpack applies when the application root contains:
    builtins to `/usr/share/nodejs`; Node >= 25 also links `libatomic.so.1`,
    provided by `libatomic1` in `.apt`), since the assets are not in the git
    checkout. Node deps are cached via the pnpm store in the build cache.
-6. When `HERMES_PROFILE_NAME` is set, clones `HERMES_PROFILE_REPO` at
-   `HERMES_PROFILE_REF`, validates the distribution name, and stages the profile
-   into `/app/.hermes/profiles/<name>`. A profile selector makes that directory
-   the runtime `HERMES_HOME`; credentials and runtime state are not copied.
+6. When `HERMES_PROFILE_NAME` is set, resolves and validates the profile identity
+   (`HERMES_PROFILE_REPO`, `HERMES_PROFILE_REF`) and exports it at runtime via
+   `.profile.d/001_hermes_profile_env.sh`. **The profile repository is not cloned
+   during the build**: it is fetched at container startup into
+   `/app/.hermes/profiles/<name>`, which becomes the runtime `HERMES_HOME`.
+   Editing the profile (config, `SOUL.md`, skills, plugins) therefore does not
+   change the build inputs, so Scalingo keeps reusing its build cache and
+   rebuilds stay fast. Credentials and runtime state are never copied.
 7. Writes `.profile.d/hermes.sh` which exports:
    - `PATH` with `/app/.venv/bin` first,
    - `HERMES_HOME` (default `/app/.hermes`),
@@ -149,15 +153,20 @@ Currently carried:
 | `HERMES_VOICE_AUTO_TTS` / `HERMES_VOICE_AUTO_TTS_MODE` | unset | Build-time `voice.auto_tts` / `voice.auto_tts_mode` settings |
 | `HERMES_CONFIG_YAML` | unset | Full secret YAML, written at startup to `$HERMES_HOME/config.yaml` with mode 0600; overrides generated config |
 
-When `HERMES_PROFILE_NAME` is set, the buildpack clones the repository named by
-`HERMES_PROFILE_REPO` at `HERMES_PROFILE_REF` and requires the manifest's
-`name` to match. It stages `distribution.yaml`, `config.yaml`, `SOUL.md`,
+When `HERMES_PROFILE_NAME` is set, the build validates the profile identity and
+writes it to `.profile.d/001_hermes_profile_env.sh`; the clone itself happens at
+container startup, in `.profile.d/000_hermes_profile.sh`, which fetches
+`HERMES_PROFILE_REPO` at `HERMES_PROFILE_REF` and requires the manifest's `name`
+to match. It materializes `distribution.yaml`, `config.yaml`, `SOUL.md`,
 `mcp.json`, `skills/`, and `plugins/` into the profile home. Cron jobs are not
-staged. For a private GitHub repository, set `HERMES_PROFILE_GITHUB_TOKEN` as a
-Scalingo secret with read-only contents access. The build uses a temporary
-askpass helper; the token is not embedded in the clone URL, written to the
-image, or left in the runtime environment. The app does not need GitHub access
-once the build is complete.
+staged. Credential stores (`.env`, `auth.json`, cloud configs) are excluded.
+
+The runtime fetcher only accepts `https://github.com/` repositories, so a private
+profile repository cannot be fetched without credentials. Fetching at runtime
+means the pod needs network access to GitHub on every boot, and a failed fetch
+stops the container from starting instead of producing a broken image. Public
+repositories need no token; there is no build credential any more, because no
+clone happens during the build.
 
 `HERMES_CONFIG_YAML` is written at runtime, not baked into the image. Set the full YAML as an app secret variable; startup writes it to `$HERMES_HOME/config.yaml` with mode 0600. This takes precedence over build-time config generated from individual `HERMES_STT_*`, `HERMES_TTS_*`, and `HERMES_VOICE_*` vars. Keep API keys in separate secret vars.
 
